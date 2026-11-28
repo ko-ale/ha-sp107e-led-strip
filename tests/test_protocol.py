@@ -67,5 +67,21 @@ class ProtocolTests(unittest.TestCase):
                         registers[packet[3]] = packet
                     self.assertEqual(registers, {packet[3]: packet for packet in target})
 
+    def test_status_query(self):
+        self.assertEqual(p.STATUS_QUERY, bytes.fromhex("00000002"))
+
+    def test_parse_status(self):
+        data = bytearray(26)
+        data[0], data[5], data[10], data[11] = 1, 0xb5, 0, 20
+        data[13:16] = bytes((0, 0, 0))
+        first = bytes((0, 1)) + bytes(data[:13])
+        second = bytes((0, 2)) + bytes(data[13:])
+        self.assertEqual(p.parse_status(first, second), {
+            "power": True, "effect": 181, "rgb_brightness": 0,
+            "white_brightness": 20, "rgb": [0, 0, 0],
+        })
+        self.assertIsNone(p.parse_status(second, first))
+        self.assertIsNone(p.parse_status(first[:-1], second))
+
 if __name__ == "__main__":
     unittest.main()
