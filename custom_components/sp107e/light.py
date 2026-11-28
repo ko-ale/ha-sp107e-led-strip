@@ -32,6 +32,7 @@ class SP107E(LightEntity):
         self._packet_delay = packet_delay
         self._store = store
         self._lock = asyncio.Lock()
+        self._last_packets = None
         self._attr_unique_id = address
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, address)}, name=name,
@@ -50,11 +51,12 @@ class SP107E(LightEntity):
         self._attr_brightness = None
         self._attr_rgbw_color = None
 
-    async def _send(self, packets):
+    async def _send(self, packets, *, recovery_packets=None):
         try:
-            await send_packets(self.hass, self._address, packets, self._packet_delay)
-        except HomeAssistantError:
+            await send_packets(self.hass, self._address, packets, self._packet_delay, recovery_packets=recovery_packets)
+        except (HomeAssistantError, asyncio.CancelledError):
             # A partially delivered sequence cannot be represented as a known state.
+            self._last_packets = None
             self._attr_is_on = None
             self._attr_effect = None
             self._attr_brightness = None
@@ -80,7 +82,10 @@ class SP107E(LightEntity):
             else:
                 color = tuple(rgbw) if rgbw is not None else self._custom_color
                 packets = protocol.custom(color, level)
-            await self._send(packets)
+            previous = self._last_packets if self._attr_is_on is True else None
+            planned = protocol.transition(previous, packets)
+            await self._send(planned, recovery_packets=packets)
+            self._last_packets = packets
             self._levels[mode] = level
             self._last_mode = mode
             if mode == "Color":
@@ -95,5 +100,6 @@ class SP107E(LightEntity):
     async def async_turn_off(self, **kwargs):
         async with self._lock:
             await self._send(protocol.off())
+            self._last_packets = None
             self._attr_is_on = False
             self.async_write_ha_state()

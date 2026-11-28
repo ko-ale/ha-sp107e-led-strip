@@ -9,9 +9,10 @@ from .protocol import SERVICE_UUID, WRITE_UUID, PACKET_INTERVAL, RETRY_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
 
-async def send_packets(hass, address: str, packets: tuple[bytes, ...], packet_delay: float = PACKET_INTERVAL) -> None:
-    """Replay the full absolute-state sequence on failure, not a partial suffix."""
+async def send_packets(hass, address: str, packets: tuple[bytes, ...], packet_delay: float = PACKET_INTERVAL, *, recovery_packets: tuple[bytes, ...] | None = None) -> None:
+    """Send the initial plan; retry using the full absolute-state sequence."""
     last_error = None
+    recovery = packets if recovery_packets is None else recovery_packets
     for attempt in range(2):
         client = None
         try:
@@ -29,7 +30,7 @@ async def send_packets(hass, address: str, packets: tuple[bytes, ...], packet_de
                 response = "write-without-response" not in char.properties
                 if response and "write" not in char.properties:
                     raise HomeAssistantError("SP107E characteristic is not writable")
-                for payload in packets:
+                for payload in (packets if attempt == 0 else recovery):
                     await client.write_gatt_char(char, payload, response=response)
                     await asyncio.sleep(packet_delay)
                 return

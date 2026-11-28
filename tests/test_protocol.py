@@ -30,5 +30,42 @@ class ProtocolTests(unittest.TestCase):
     def test_color(self):
         self.assertEqual(p.custom((1, 2, 3, 0), 255), p.preset(1, 2, 3, 255, 0))
 
+    def test_day_to_night(self):
+        self.assertEqual(p.transition(p.day(255), p.night(20)), tuple(bytes.fromhex(x) for x in
+            ("0000000a", "1400000b", "0000000c")))
+
+    def test_night_to_day(self):
+        self.assertEqual(p.transition(p.night(20), p.day(255)), tuple(bytes.fromhex(x) for x in
+            ("ffffff0c", "ff00000b", "ff00000a")))
+
+    def test_night_brightness_only(self):
+        self.assertEqual(p.transition(p.night(20), p.night(3)), (bytes.fromhex("0300000b"),))
+
+    def test_day_brightness_only(self):
+        self.assertEqual(p.transition(p.day(255), p.day(128)), tuple(bytes.fromhex(x) for x in
+            ("8000000a", "8000000b")))
+
+    def test_unknown_off_and_repeat_reassert(self):
+        target = p.day(255)
+        for previous in (None, p.off(), target):
+            self.assertEqual(p.transition(previous, target), target)
+
+    def test_color_change_dims_before_rgb(self):
+        previous = p.custom((255, 0, 0, 0), 255)
+        target = p.custom((0, 255, 0, 0), 20)
+        self.assertEqual(p.transition(previous, target), tuple(bytes.fromhex(x) for x in
+            ("1400000a", "00ff000c")))
+
+    def test_all_deltas_reach_target_register_values(self):
+        presets = [p.day(255), p.day(3), p.night(20), p.night(3),
+                   p.custom((10, 20, 30, 60), 128), p.custom((0, 0, 0, 255), 50)]
+        for previous in presets:
+            for target in presets:
+                with self.subTest(previous=previous, target=target):
+                    registers = {packet[3]: packet for packet in previous}
+                    for packet in p.transition(previous, target):
+                        registers[packet[3]] = packet
+                    self.assertEqual(registers, {packet[3]: packet for packet in target})
+
 if __name__ == "__main__":
     unittest.main()

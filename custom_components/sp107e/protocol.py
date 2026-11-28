@@ -35,3 +35,29 @@ def custom(rgbw: tuple[int, int, int, int], brightness: int) -> tuple[bytes, ...
     r, g, b, w = rgbw
     level = max(1, clamp(brightness))
     return preset(r, g, b, level if any((r, g, b)) else 0, int(clamp(w) * level / 255 + 0.5))
+
+
+def transition(previous: tuple[bytes, ...] | None, target: tuple[bytes, ...]) -> tuple[bytes, ...]:
+    """Plan a minimal update between two assumed-on Solid RGBW presets.
+
+    Unknown/off state or an explicit repeated request uses the original full
+    sequence, permitting recovery from external changes. A delta is only
+    valid after a successful complete sequence in the same HA session.
+    Decrease channel brightness before changing color; prepare color before
+    increasing RGB brightness. This limits visible intermediate states but
+    cannot make separate controller commands atomic.
+    """
+    if previous is None or previous == target:
+        return target
+    before = {p[3]: p for p in previous}
+    after = {p[3]: p for p in target}
+    # Restrict optimization to the known, absolute Solid preset format.
+    if set(before) != {0xAA, 0x08, 0x0C, 0x0A, 0x0B} or set(after) != set(before):
+        return target
+    if before[0xAA] != after[0xAA] or before[0x08] != after[0x08]:
+        return target
+    changed = {op for op in (0x0A, 0x0B, 0x0C) if before[op] != after[op]}
+    decreases = [op for op in (0x0A, 0x0B) if op in changed and after[op][0] < before[op][0]]
+    color = [0x0C] if 0x0C in changed else []
+    increases = [op for op in (0x0B, 0x0A) if op in changed and op not in decreases]
+    return tuple(after[op] for op in decreases + color + increases) or target
