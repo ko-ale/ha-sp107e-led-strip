@@ -1,6 +1,6 @@
 # SP107E LED Strip for Home Assistant
 
-**Experimental v0.1.0 — hardware validation pending.**
+**Experimental v0.1.1 — optimized transitions; hardware validation of this update pending.**
 
 A local Bluetooth LE custom integration for SP107E (LED Chord) controllers driving RGBW addressable strips, especially SK6812 RGBW. Uses Home Assistant's Bluetooth integration and compatible connectable ESPHome Bluetooth proxies. No cloud account or internet access is required for control.
 
@@ -10,12 +10,13 @@ This is a focused, preset-oriented alternative to general-purpose LED integratio
 
 - One RGBW light per controller, with Day (RGB white + W), Night (W only), Color and standard Off.
 - Independent brightness per preset, saved in Home Assistant configuration storage.
-- Serialized complete command sequences; 180 ms default packet spacing (configurable at setup).
-- One BLE connection per sequence; bounded retry of the full sequence and disconnect afterwards.
+- Serialized BLE sequences; minimal channel changes between known-on presets, with brightness decreases before color changes and increases afterwards.
+- 180 ms default packet spacing (configurable at setup); unchanged in this update.
+- One BLE connection per sequence; bounded retry with the full target preset and disconnect afterwards.
 - Multiple manually configured controllers, each with a distinct MAC.
 - Config flow in English, Spanish, Russian and Ukrainian.
 
-**Assumed state:** the integration does not read back actual LED state. A successful GATT write (especially write without response) is not proof that the controller applied every command. After restart state is unknown until a command is sent; the last mode and brightness preferences are retained. No automatic light activation on startup. Smooth/flash-free switching is a goal, not yet a verified feature: SP107E changes channels with separate commands.
+**Assumed state:** the integration does not read back actual LED state. A successful GATT write (especially write without response) is not proof that the controller applied every command. After restart state is unknown until a command is sent; the last mode and brightness preferences are retained. No automatic light activation on startup. Optimized updates rely on the last successful command in the current HA session. If you control the strip outside HA or power-cycle it, repeat the desired preset to force a full sequence; failed updates invalidate the cached state. Smooth/flash-free switching is a goal, not yet a verified feature: SP107E changes channels with separate commands.
 
 ## Installation
 
@@ -29,7 +30,7 @@ Target version: Home Assistant 2026.11 or newer. Older versions are not tested.
 4. Enter the controller's own Bluetooth MAC address, an optional friendly name, and packet delay (start with 180 ms).
 5. Ensure a connectable Bluetooth adapter/proxy is within reach. Close LED Chord and disable competing integrations (including UniLED) and persistent phone auto-connect before testing.
 
-This repository is not yet listed in the official catalog. Custom-repository install is intended but not yet verified. Automatic discovery is not enabled because the FFE0 service is shared by unrelated devices.
+This repository is not yet listed in the official catalog. Custom-repository installation through Marketplace has been verified on one HA instance; HACS has not been separately tested. Automatic discovery is not enabled because the FFE0 service is shared by unrelated devices.
 
 ### Manual install
 
