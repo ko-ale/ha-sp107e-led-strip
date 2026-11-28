@@ -77,3 +77,32 @@ def parse_status(first: bytes, second: bytes) -> dict | None:
         "white_brightness": data[11],
         "rgb": list(data[13:16]),
     }
+
+
+def matches_preset(status: dict | None, target: tuple[bytes, ...], *, power: bool) -> bool:
+    """Verify an absolute solid preset against actual controller registers.
+
+    A requested RGB brightness of zero can be clamped to 1 by SP107E;
+    accept that only when the requested RGB color is black.
+    """
+    if status is None or status.get("power") is not power:
+        return False
+    registers = {p[3]: p for p in target}
+    if set(registers) != {0xAA, 0x08, 0x0C, 0x0A, 0x0B}:
+        return False
+    rgb = list(registers[0x0C][:3])
+    level = registers[0x0A][0]
+    allowed = (0, 1) if level == 0 and rgb == [0, 0, 0] else (level,)
+    return (
+        status.get("effect") == registers[0x08][0]
+        and status.get("rgb") == rgb
+        and status.get("rgb_brightness") in allowed
+        and status.get("white_brightness") == registers[0x0B][0]
+    )
+
+def prepare_packets(target: tuple[bytes, ...]) -> tuple[bytes, ...]:
+    """Set a solid preset without the power-on packet; experimental."""
+    registers = {p[3]: p for p in target}
+    if set(registers) != {0xAA, 0x08, 0x0C, 0x0A, 0x0B}:
+        raise ValueError("Expected an absolute solid preset")
+    return tuple(registers[op] for op in (0x08, 0x0A, 0x0C, 0x0B))

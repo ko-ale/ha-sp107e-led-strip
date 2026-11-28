@@ -6,7 +6,7 @@ from bleak.exc import BleakError
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
 from homeassistant.components import bluetooth
 from homeassistant.exceptions import HomeAssistantError
-from .protocol import SERVICE_UUID, WRITE_UUID, PACKET_INTERVAL, RETRY_INTERVAL, STATUS_QUERY, parse_status
+from .protocol import SERVICE_UUID, WRITE_UUID, PACKET_INTERVAL, RETRY_INTERVAL, STATUS_QUERY, parse_status, matches_preset, prepare_packets
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -56,6 +56,7 @@ async def send_packets(
     recovery_packets: tuple[bytes, ...] | None = None,
     write_with_response: bool = False,
     diagnostic_status: bool = False,
+    prepare_while_off: bool = False,
 ) -> dict:
     """Send the initial plan; retry using the full absolute-state sequence."""
     last_error = None
@@ -63,7 +64,7 @@ async def send_packets(
     for attempt in range(2):
         client = None
         try:
-            async with asyncio.timeout(30 if diagnostic_status else 20):
+            async with asyncio.timeout(45 if prepare_while_off else (30 if diagnostic_status else 20)):
                 device = bluetooth.async_ble_device_from_address(hass, address, connectable=True)
                 if device is None:
                     raise HomeAssistantError("SP107E is not visible to a connectable Bluetooth proxy")
@@ -79,16 +80,45 @@ async def send_packets(
                 if not (can_ack or can_unack):
                     raise HomeAssistantError("SP107E characteristic is not writable")
                 response = can_ack and (write_with_response or not can_unack)
-                before = await _read_status(client, char, response) if diagnostic_status else None
+                inspect = diagnostic_status or prepare_while_off
+                before = await _read_status(client, char, response) if inspect else None
                 payloads = packets if attempt == 0 else recovery
+                prepared = None
+                outcome = "not_attempted"
+                sent = 0
                 start = monotonic()
-                for payload in payloads:
-                    await client.write_gatt_char(char, payload, response=response)
-                    await asyncio.sleep(packet_delay)
+
+                async def write(sequence):
+                    nonlocal sent
+                    for payload in sequence:
+                        await client.write_gatt_char(char, payload, response=response)
+                        sent += 1
+                        await asyncio.sleep(packet_delay)
+
+                # Only experiment on a confirmed-off controller and a complete
+                # target preset. Never assume commands are accepted while off.
+                if prepare_while_off and attempt == 0 and before is not None and before["power"] is False:
+                    target = recovery
+                    await write(prepare_packets(target))
+                    prepared = await _read_status(client, char, response)
+                    if matches_preset(prepared, target, power=False):
+                        outcome = "prepared_while_off"
+                        await write((target[0],))
+                    else:
+                        outcome = "fallback"
+                        await write(target)
+                else:
+                    await write(payloads)
+                after = await _read_status(client, char, response) if inspect else None
+                if outcome == "prepared_while_off" and not matches_preset(after, recovery, power=True):
+                    outcome = "fallback_after_power_on"
+                    await write(recovery)
+                    after = await _read_status(client, char, response)
                 duration_ms = round((monotonic() - start) * 1000)
-                after = await _read_status(client, char, response) if diagnostic_status else None
                 return {
-                    "packet_count": len(payloads),
+                    "packet_count": sent,
+                    "prepare_outcome": outcome,
+                    "before_power_on": prepared,
                     "packet_delay_ms": round(packet_delay * 1000),
                     "write_with_response": response,
                     "write_duration_ms": duration_ms,

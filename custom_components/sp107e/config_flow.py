@@ -50,5 +50,6 @@ class SP107EOptionsFlow(config_entries.OptionsFlow):
                 vol.Required("packet_delay_ms", default=defaults.get("packet_delay_ms", 180)): vol.All(vol.Coerce(int), vol.Range(min=10, max=1000)),
                 vol.Required("write_with_response", default=defaults.get("write_with_response", False)): bool,
                 vol.Required("diagnostic_status", default=defaults.get("diagnostic_status", False)): bool,
+                vol.Required("prepare_while_off", default=defaults.get("prepare_while_off", False)): bool,
             }),
         )

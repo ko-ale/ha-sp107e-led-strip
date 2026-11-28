@@ -26,7 +26,8 @@
         "data": {
           "packet_delay_ms": "Pausa entre paquetes (ms)",
           "write_with_response": "Preferir escrituras BLE con confirmación",
-          "diagnostic_status": "Leer el estado del controlador para diagnóstico"
+          "diagnostic_status": "Leer el estado del controlador para diagnóstico",
+          "prepare_while_off": "Experimental: preparar el modo con la luz apagada"
         }
       }
     }

@@ -26,7 +26,8 @@
         "data": {
           "packet_delay_ms": "Delay between packets (ms)",
           "write_with_response": "Prefer acknowledged BLE writes",
-          "diagnostic_status": "Read controller status for diagnostics"
+          "diagnostic_status": "Read controller status for diagnostics",
+          "prepare_while_off": "Experimental: prepare preset while powered off"
         }
       }
     }
