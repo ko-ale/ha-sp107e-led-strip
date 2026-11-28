@@ -19,6 +19,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
         address, entry.title, options.get("packet_delay_ms", 180) / 1000,
         store, saved, options.get("write_with_response", False),
         options.get("diagnostic_status", False),
+        options.get("prepare_while_off", False),
     )])
 
 class SP107E(LightEntity):
@@ -32,11 +33,12 @@ class SP107E(LightEntity):
     _attr_effect_list = ["Day", "Night", "Color"]
     _attr_is_on = None
 
-    def __init__(self, address, name, packet_delay, store, saved, write_with_response=False, diagnostic_status=False):
+    def __init__(self, address, name, packet_delay, store, saved, write_with_response=False, diagnostic_status=False, prepare_while_off=False):
         self._address = address
         self._packet_delay = packet_delay
         self._write_with_response = write_with_response
         self._diagnostic_status = diagnostic_status
+        self._prepare_while_off = prepare_while_off
         self._store = store
         self._lock = asyncio.Lock()
         self._last_packets = None
@@ -58,15 +60,16 @@ class SP107E(LightEntity):
         self._attr_brightness = None
         self._attr_rgbw_color = None
 
-    async def _send(self, packets, *, recovery_packets=None):
+    async def _send(self, packets, *, recovery_packets=None, prepare_while_off=False):
         try:
             result = await send_packets(
                 self.hass, self._address, packets, self._packet_delay,
                 recovery_packets=recovery_packets,
                 write_with_response=self._write_with_response,
                 diagnostic_status=self._diagnostic_status,
+                prepare_while_off=prepare_while_off,
             )
-            if self._diagnostic_status:
+            if self._diagnostic_status or prepare_while_off:
                 self._attr_extra_state_attributes = {"ble_diagnostics": result}
         except (HomeAssistantError, asyncio.CancelledError):
             # A partially delivered sequence cannot be represented as a known state.
@@ -99,7 +102,8 @@ class SP107E(LightEntity):
                 packets = protocol.custom(color, level)
             previous = self._last_packets if self._attr_is_on is True else None
             planned = protocol.transition(previous, packets)
-            await self._send(planned, recovery_packets=packets)
+            await self._send(planned, recovery_packets=packets,
+                             prepare_while_off=self._prepare_while_off and self._attr_is_on is not True)
             self._last_packets = packets
             self._levels[mode] = level
             self._last_mode = mode

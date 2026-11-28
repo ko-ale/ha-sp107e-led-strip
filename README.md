@@ -93,3 +93,7 @@ Integration and real-device tests are still needed. See [CHANGELOG.md](CHANGELOG
 ## License
 
 MIT; see [LICENSE](LICENSE). Protocol research credits are in [NOTICE.md].
+
+### Experimental power-off preparation (0.1.3)
+
+Enable **Experimental: prepare preset while powered off** in integration options. The experiment reads the actual controller state, writes the preset without Power On only when the controller reports Off, and queries again before sending Power On. If the settings were ignored, the controller became On, or readback was unavailable, the original full sequence is used instead. If the post-power-on readback does not match, the original full sequence is also used. Inspect `ble_diagnostics.prepare_outcome` and `before_power_on`. This adds extra BLE reads and is for testing, not guaranteed seamless operation. Disable the option to revert. No changes to already-on transitions.

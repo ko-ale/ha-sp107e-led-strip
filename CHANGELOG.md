@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3 — experimental
+
+- Opt-in power-off preparation with controller status checks before and after Power On.
+- Fall back to the standard sequence if preparation cannot be verified.
+- Accept the observed RGB brightness floor of 1 for black RGB when validating Night.
+- Keep already-on transitions unchanged.
+
 ## 0.1.2 — experimental
 
 - Options flow for packet delay (10–1000 ms), preference for acknowledged writes, and optional read-only controller status diagnostics.

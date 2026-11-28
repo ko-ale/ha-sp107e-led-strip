@@ -83,5 +83,20 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(p.parse_status(second, first))
         self.assertIsNone(p.parse_status(first[:-1], second))
 
+    def test_prepare_without_power_on(self):
+        self.assertEqual(p.prepare_packets(p.night(20)), tuple(bytes.fromhex(x) for x in
+            ("b5000008", "0000000a", "0000000c", "1400000b")))
+
+    def test_verified_off_preparation(self):
+        status = {"power": False, "effect": 181, "rgb_brightness": 1,
+                  "white_brightness": 20, "rgb": [0, 0, 0]}
+        self.assertTrue(p.matches_preset(status, p.night(20), power=False))
+        self.assertFalse(p.matches_preset(status, p.night(20), power=True))
+        self.assertFalse(p.matches_preset({**status, "white_brightness": 255}, p.night(20), power=False))
+        self.assertFalse(p.matches_preset(None, p.night(20), power=False))
+        self.assertFalse(p.matches_preset(status, p.day(255), power=False))
+        self.assertTrue(p.matches_preset({**status, "power": True, "rgb_brightness": 255,
+            "white_brightness": 255, "rgb": [255, 255, 255]}, p.day(255), power=True))
+
 if __name__ == "__main__":
     unittest.main()
