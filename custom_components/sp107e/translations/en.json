@@ -1,0 +1,21 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SP107E LED Strip",
+        "description": "Enter your controller's Bluetooth MAC. Disconnect LED Chord and disable other integrations that control this device first.",
+        "data": {
+          "name": "Device name",
+          "address": "Bluetooth MAC address",
+          "packet_delay_ms": "Delay between packets (ms)"
+        }
+      }
+    },
+    "error": {
+      "invalid_address": "Enter a valid Bluetooth MAC address."
+    },
+    "abort": {
+      "already_configured": "This controller is already configured."
+    }
+  }
+}

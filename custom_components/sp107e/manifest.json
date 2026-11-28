@@ -1,0 +1,16 @@
+{
+  "domain": "sp107e",
+  "name": "SP107E LED Strip",
+  "codeowners": [
+    "@ko-ale"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "bluetooth"
+  ],
+  "documentation": "https://github.com/ko-ale/ha-sp107e-led-strip",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/ko-ale/ha-sp107e-led-strip/issues",
+  "version": "0.1.0"
+}

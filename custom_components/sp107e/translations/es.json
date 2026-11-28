@@ -1,0 +1,21 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Tira LED SP107E",
+        "description": "Introduce la dirección MAC Bluetooth del controlador. Desconecta LED Chord y desactiva otras integraciones que controlen este dispositivo.",
+        "data": {
+          "name": "Nombre del dispositivo",
+          "address": "Dirección MAC Bluetooth",
+          "packet_delay_ms": "Pausa entre paquetes (ms)"
+        }
+      }
+    },
+    "error": {
+      "invalid_address": "Introduce una dirección MAC Bluetooth válida."
+    },
+    "abort": {
+      "already_configured": "Este controlador ya está configurado."
+    }
+  }
+}

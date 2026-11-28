@@ -1,0 +1,21 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Світлодіодна стрічка SP107E",
+        "description": "Вкажіть Bluetooth MAC контролера. Спочатку відключіть LED Chord та інші інтеграції, що керують цим пристроєм.",
+        "data": {
+          "name": "Назва пристрою",
+          "address": "Bluetooth MAC-адреса",
+          "packet_delay_ms": "Пауза між пакетами (мс)"
+        }
+      }
+    },
+    "error": {
+      "invalid_address": "Вкажіть коректну Bluetooth MAC-адресу."
+    },
+    "abort": {
+      "already_configured": "Цей контролер уже налаштовано."
+    }
+  }
+}
