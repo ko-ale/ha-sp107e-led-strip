@@ -86,14 +86,16 @@ async def send_packets(
                 prepared = None
                 outcome = "not_attempted"
                 sent = 0
-                start = monotonic()
+                write_elapsed = 0.0
 
                 async def write(sequence):
-                    nonlocal sent
+                    nonlocal sent, write_elapsed
+                    start = monotonic()
                     for payload in sequence:
                         await client.write_gatt_char(char, payload, response=response)
                         sent += 1
                         await asyncio.sleep(packet_delay)
+                    write_elapsed += monotonic() - start
 
                 # Only experiment on a confirmed-off controller and a complete
                 # target preset. Never assume commands are accepted while off.
@@ -114,7 +116,7 @@ async def send_packets(
                     outcome = "fallback_after_power_on"
                     await write(recovery)
                     after = await _read_status(client, char, response)
-                duration_ms = round((monotonic() - start) * 1000)
+                duration_ms = round(write_elapsed * 1000)
                 return {
                     "packet_count": sent,
                     "prepare_outcome": outcome,
