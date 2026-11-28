@@ -1,6 +1,6 @@
 # SP107E LED Strip for Home Assistant
 
-**Experimental v0.1.1 — optimized transitions; hardware validation of this update pending.**
+**Experimental v0.1.2 — tunable BLE timing and optional status diagnostics.**
 
 A local Bluetooth LE custom integration for SP107E (LED Chord) controllers driving RGBW addressable strips, especially SK6812 RGBW. Uses Home Assistant's Bluetooth integration and compatible connectable ESPHome Bluetooth proxies. No cloud account or internet access is required for control.
 
@@ -11,12 +11,12 @@ This is a focused, preset-oriented alternative to general-purpose LED integratio
 - One RGBW light per controller, with Day (RGB white + W), Night (W only), Color and standard Off.
 - Independent brightness per preset, saved in Home Assistant configuration storage.
 - Serialized BLE sequences; minimal channel changes between known-on presets, with brightness decreases before color changes and increases afterwards.
-- 180 ms default packet spacing (configurable at setup); unchanged in this update.
+- 180 ms default packet spacing; configurable from 10–1000 ms in integration options.
 - One BLE connection per sequence; bounded retry with the full target preset and disconnect afterwards.
 - Multiple manually configured controllers, each with a distinct MAC.
 - Config flow in English, Spanish, Russian and Ukrainian.
 
-**Assumed state:** the integration does not read back actual LED state. A successful GATT write (especially write without response) is not proof that the controller applied every command. After restart state is unknown until a command is sent; the last mode and brightness preferences are retained. No automatic light activation on startup. Optimized updates rely on the last successful command in the current HA session. If you control the strip outside HA or power-cycle it, repeat the desired preset to force a full sequence; failed updates invalidate the cached state. Smooth/flash-free switching is a goal, not yet a verified feature: SP107E changes channels with separate commands.
+**Assumed state:** normal operation assumes state from commands; optional diagnostics read actual controller registers but do not override HA state. A successful GATT write (especially write without response) is not proof that the controller applied every command. After restart state is unknown until a command is sent; the last mode and brightness preferences are retained. No automatic light activation on startup. Optimized updates rely on the last successful command in the current HA session. If you control the strip outside HA or power-cycle it, repeat the desired preset to force a full sequence; failed updates invalidate the cached state. Smooth/flash-free switching is a goal, not yet a verified feature: SP107E changes channels with separate commands.
 
 ## Installation
 
@@ -69,6 +69,15 @@ Omit brightness to reuse the last saved brightness for that effect. Color mode i
 ## Migration from UniLED
 
 Disable (do not delete) the existing UniLED entry, test Day/Night/Off repeatedly and compare actual light output. Migrate existing scripts and dashboards only once the new entity works reliably. Roll back by disabling SP107E and re-enabling UniLED.
+
+## BLE tuning and diagnostics
+
+Use Settings → Devices & services → SP107E LED Strip → Configure. The current delay is retained on upgrade. Changes reload the integration, so the first subsequent request uses a complete preset sequence.
+
+- Start with the existing settings; test 50 ms, then 30 ms, one change at a time.
+- Prefer acknowledged BLE writes can be enabled separately (only used if the characteristic supports writes with response). A GATT acknowledgement still does not prove LED output.
+- Optional status diagnostics send a read-only status query before and after each command sequence, using the FFE1 notification characteristic. Inspect the light's `ble_diagnostics` attribute for raw controller power, effect, RGB, RGB brightness and white brightness, command count, actual write mode and measured duration. A null status means no valid response; this is not yet verified on all firmware. Disable diagnostics for normal timing measurements.
+- Lower delays may cause lost packets. Return to 180 ms if behavior is unreliable. The protocol does not provide a known atomic RGBW update; visible intermediate states are still possible.
 
 ## Development
 

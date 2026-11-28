@@ -2,10 +2,16 @@
 import re
 import voluptuous as vol
 from homeassistant import config_entries
+from homeassistant.core import callback
 from . import DOMAIN
 
 class SP107EConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return SP107EOptionsFlow()
 
     async def async_step_user(self, user_input=None):
         errors = {}
@@ -25,7 +31,24 @@ class SP107EConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema({
                 vol.Required("name", default="SP107E LED Strip"): str,
                 vol.Required("address"): str,
-                vol.Required("packet_delay_ms", default=180): vol.All(vol.Coerce(int), vol.Range(min=100, max=1000)),
+                vol.Required("packet_delay_ms", default=180): vol.All(vol.Coerce(int), vol.Range(min=10, max=1000)),
             }),
             errors=errors,
+        )
+
+
+class SP107EOptionsFlow(config_entries.OptionsFlow):
+    """Tune BLE transport without changing controller identity."""
+
+    async def async_step_init(self, user_input=None):
+        if user_input is not None:
+            return self.async_create_entry(title="", data=user_input)
+        defaults = {**self.config_entry.data, **self.config_entry.options}
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema({
+                vol.Required("packet_delay_ms", default=defaults.get("packet_delay_ms", 180)): vol.All(vol.Coerce(int), vol.Range(min=10, max=1000)),
+                vol.Required("write_with_response", default=defaults.get("write_with_response", False)): bool,
+                vol.Required("diagnostic_status", default=defaults.get("diagnostic_status", False)): bool,
+            }),
         )

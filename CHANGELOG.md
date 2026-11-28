@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2 — experimental
+
+- Options flow for packet delay (10–1000 ms), preference for acknowledged writes, and optional read-only controller status diagnostics.
+- Keep prior transport settings on update. Reload on options changes without re-adding controllers.
+- Expose before/after controller register snapshots and measured write duration when diagnostics are enabled.
+- Add protocol tests for the status query and notification parser.
+- Real-device validation required; no claim of atomic RGBW transitions.
+
 ## 0.1.1 — experimental
 
 - Skip redundant Power On and Solid Effect commands between known-on presets.

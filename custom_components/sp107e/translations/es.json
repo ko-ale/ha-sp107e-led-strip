@@ -17,5 +17,18 @@
     "abort": {
       "already_configured": "Este controlador ya está configurado."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Ajustes BLE",
+        "description": "Reduce la pausa de forma experimental. El diagnóstico añade consultas de solo lectura antes y después de cada secuencia y muestra el resultado en ble_diagnostics.",
+        "data": {
+          "packet_delay_ms": "Pausa entre paquetes (ms)",
+          "write_with_response": "Preferir escrituras BLE con confirmación",
+          "diagnostic_status": "Leer el estado del controlador para diagnóstico"
+        }
+      }
+    }
   }
 }

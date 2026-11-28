@@ -14,7 +14,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
     address = entry.data["address"]
     store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
     saved = await store.async_load() or {}
-    async_add_entities([SP107E(address, entry.title, entry.data.get("packet_delay_ms", 180) / 1000, store, saved)])
+    options = {**entry.data, **entry.options}
+    async_add_entities([SP107E(
+        address, entry.title, options.get("packet_delay_ms", 180) / 1000,
+        store, saved, options.get("write_with_response", False),
+        options.get("diagnostic_status", False),
+    )])
 
 class SP107E(LightEntity):
     _attr_has_entity_name = True
@@ -27,9 +32,11 @@ class SP107E(LightEntity):
     _attr_effect_list = ["Day", "Night", "Color"]
     _attr_is_on = None
 
-    def __init__(self, address, name, packet_delay, store, saved):
+    def __init__(self, address, name, packet_delay, store, saved, write_with_response=False, diagnostic_status=False):
         self._address = address
         self._packet_delay = packet_delay
+        self._write_with_response = write_with_response
+        self._diagnostic_status = diagnostic_status
         self._store = store
         self._lock = asyncio.Lock()
         self._last_packets = None
@@ -53,10 +60,18 @@ class SP107E(LightEntity):
 
     async def _send(self, packets, *, recovery_packets=None):
         try:
-            await send_packets(self.hass, self._address, packets, self._packet_delay, recovery_packets=recovery_packets)
+            result = await send_packets(
+                self.hass, self._address, packets, self._packet_delay,
+                recovery_packets=recovery_packets,
+                write_with_response=self._write_with_response,
+                diagnostic_status=self._diagnostic_status,
+            )
+            if self._diagnostic_status:
+                self._attr_extra_state_attributes = {"ble_diagnostics": result}
         except (HomeAssistantError, asyncio.CancelledError):
             # A partially delivered sequence cannot be represented as a known state.
             self._last_packets = None
+            self._attr_extra_state_attributes = None
             self._attr_is_on = None
             self._attr_effect = None
             self._attr_brightness = None

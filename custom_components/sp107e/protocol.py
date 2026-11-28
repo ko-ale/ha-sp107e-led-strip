@@ -61,3 +61,19 @@ def transition(previous: tuple[bytes, ...] | None, target: tuple[bytes, ...]) ->
     color = [0x0C] if 0x0C in changed else []
     increases = [op for op in (0x0B, 0x0A) if op in changed and op not in decreases]
     return tuple(after[op] for op in decreases + color + increases) or target
+
+
+STATUS_QUERY = packet(0, 0, 0, 0x02)
+
+def parse_status(first: bytes, second: bytes) -> dict | None:
+    """Decode the two 15-byte LED Chord status notifications (see UniLED)."""
+    if len(first) != 15 or len(second) != 15 or first[:2] != b"\x00\x01" or second[:2] != b"\x00\x02":
+        return None
+    data = first[2:] + second[2:]
+    return {
+        "power": bool(data[0]),
+        "effect": data[5],
+        "rgb_brightness": data[10],
+        "white_brightness": data[11],
+        "rgb": list(data[13:16]),
+    }

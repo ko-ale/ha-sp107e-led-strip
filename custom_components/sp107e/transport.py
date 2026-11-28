@@ -1,22 +1,69 @@
 """One-shot BLE transport. Never reuse a client across connections."""
 import asyncio
 import logging
+from time import monotonic
 from bleak.exc import BleakError
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
 from homeassistant.components import bluetooth
 from homeassistant.exceptions import HomeAssistantError
-from .protocol import SERVICE_UUID, WRITE_UUID, PACKET_INTERVAL, RETRY_INTERVAL
+from .protocol import SERVICE_UUID, WRITE_UUID, PACKET_INTERVAL, RETRY_INTERVAL, STATUS_QUERY, parse_status
 
 _LOGGER = logging.getLogger(__name__)
 
-async def send_packets(hass, address: str, packets: tuple[bytes, ...], packet_delay: float = PACKET_INTERVAL, *, recovery_packets: tuple[bytes, ...] | None = None) -> None:
+async def _read_status(client, char, response: bool) -> dict | None:
+    """Best-effort diagnostic query; not required for ordinary operation."""
+    first = None
+    status = None
+    ready = asyncio.Event()
+
+    def receive(_sender, data):
+        nonlocal first, status
+        data = bytes(data)
+        if len(data) != 15:
+            return
+        if data[:2] == b"\x00\x01":
+            first = data
+        elif data[:2] == b"\x00\x02" and first is not None:
+            status = parse_status(first, data)
+            first = None
+            if status is not None:
+                ready.set()
+
+    if not ({"notify", "indicate"} & set(char.properties)):
+        return None
+    subscribed = False
+    try:
+        async with asyncio.timeout(3):
+            await client.start_notify(char, receive)
+            subscribed = True
+            await client.write_gatt_char(char, STATUS_QUERY, response=response)
+            await ready.wait()
+        return status
+    except (BleakError, OSError, TimeoutError) as err:
+        _LOGGER.debug("SP107E diagnostic query unavailable (%s)", type(err).__name__)
+        return None
+    finally:
+        if subscribed:
+            try:
+                async with asyncio.timeout(2):
+                    await client.stop_notify(char)
+            except (BleakError, OSError, TimeoutError):
+                _LOGGER.debug("SP107E diagnostic unsubscribe failed")
+
+async def send_packets(
+    hass, address: str, packets: tuple[bytes, ...],
+    packet_delay: float = PACKET_INTERVAL, *,
+    recovery_packets: tuple[bytes, ...] | None = None,
+    write_with_response: bool = False,
+    diagnostic_status: bool = False,
+) -> dict:
     """Send the initial plan; retry using the full absolute-state sequence."""
     last_error = None
     recovery = packets if recovery_packets is None else recovery_packets
     for attempt in range(2):
         client = None
         try:
-            async with asyncio.timeout(20):
+            async with asyncio.timeout(30 if diagnostic_status else 20):
                 device = bluetooth.async_ble_device_from_address(hass, address, connectable=True)
                 if device is None:
                     raise HomeAssistantError("SP107E is not visible to a connectable Bluetooth proxy")
@@ -27,13 +74,28 @@ async def send_packets(hass, address: str, packets: tuple[bytes, ...], packet_de
                 char = service.get_characteristic(WRITE_UUID) if service else None
                 if char is None:
                     raise HomeAssistantError("SP107E FFE1 characteristic was not found")
-                response = "write-without-response" not in char.properties
-                if response and "write" not in char.properties:
+                can_ack = "write" in char.properties
+                can_unack = "write-without-response" in char.properties
+                if not (can_ack or can_unack):
                     raise HomeAssistantError("SP107E characteristic is not writable")
-                for payload in (packets if attempt == 0 else recovery):
+                response = can_ack and (write_with_response or not can_unack)
+                before = await _read_status(client, char, response) if diagnostic_status else None
+                payloads = packets if attempt == 0 else recovery
+                start = monotonic()
+                for payload in payloads:
                     await client.write_gatt_char(char, payload, response=response)
                     await asyncio.sleep(packet_delay)
-                return
+                duration_ms = round((monotonic() - start) * 1000)
+                after = await _read_status(client, char, response) if diagnostic_status else None
+                return {
+                    "packet_count": len(payloads),
+                    "packet_delay_ms": round(packet_delay * 1000),
+                    "write_with_response": response,
+                    "write_duration_ms": duration_ms,
+                    "attempt": attempt + 1,
+                    "before": before,
+                    "after": after,
+                }
         except (BleakError, OSError, TimeoutError, HomeAssistantError) as err:
             last_error = err
             _LOGGER.warning("SP107E sequence attempt %s failed (%s)", attempt + 1, type(err).__name__)
